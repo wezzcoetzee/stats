@@ -123,4 +123,8 @@ Pushing a `v*` tag (`git tag v0.2.0 && git push origin v0.2.0`) runs `.github/wo
 | `scripts/sign.sh` | Signs with the local identity and hardened runtime, or ad-hoc without it |
 | `scripts/setup-signing.sh` | Creates the "Wisp Local Signing" certificate, once per machine |
 | `scripts/release.sh` | Bundles, then packages the zip and DMG into `dist/` |
-| `assets/icon.svg` | Icon source; `scripts/icon.sh` regenerates `AppIcon.icns` from it |
+| `scripts/icon.sh` | Regenerates `assets/AppIcon.icns` from `assets/icon.svg` (needs `rsvg-convert`) |
+| `assets/icon.svg` | Icon source; `AppIcon.icns` is committed so bundling needs no rasterizer |
+| `.github/workflows/ci.yml` | `cargo test` and a bundle on pull requests and pushes to `main` |
+| `.github/workflows/release.yml` | On a `v*` tag, builds the DMG and zip and attaches them to a GitHub release |
+| `docs/` | HTML design mocks for the popover, features and name |

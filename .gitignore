@@ -1,4 +1,10 @@
+# Build output (cargo, bundle.sh, release.sh)
 /target
 /dist
+
+# --snapshot renders, e.g. popover.png
+/*.png
+
+# Local tooling state
 .DS_Store
-.impeccable/hook.cache.json
+.impeccable/
