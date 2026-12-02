@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "/Users/wcoetzee/Development/personal/stats/docs/feature-mocks.html"
+        ],
+        "createdAt": "2026-12-01T07:07:30.559Z",
+        "reason": "agent: mock reproduces a native macOS menu bar popover at 1:1 scale, where 11-12px system text is the platform norm"
+      }
+    ]
+  }
+}
