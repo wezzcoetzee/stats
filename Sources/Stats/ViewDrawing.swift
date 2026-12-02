@@ -193,7 +193,7 @@ extension StatsView {
             let bottom = frame.minY + frame.height
             for (i, (value, color)) in bars.enumerated() {
                 let x = barX(i)
-                fill(NSRect(x: x, y: frame.minY, width: barWidth, height: frame.height), .quinaryLabelColor, radius: 2)
+                fill(NSRect(x: x, y: frame.minY, width: barWidth, height: frame.height), .well, radius: 2)
                 // Never thinner than 2pt, so an idle core still shows.
                 let height = max(value * frame.height, 2)
                 let top = bottom - height
@@ -358,7 +358,7 @@ extension StatsView {
             if let color = entry.color {
                 fill(swatch, tint(color), radius: 2)
             } else {
-                fill(swatch, .quinaryLabelColor, radius: 2)
+                fill(swatch, .well, radius: 2)
                 NSColor.secondaryLabelColor.setStroke()
                 NSBezierPath(roundedRect: NSRect(x: x + 0.5, y: y + 4.5, width: 7, height: 7),
                              xRadius: 1.5, yRadius: 1.5).stroke()
@@ -380,7 +380,7 @@ extension StatsView {
         /// sample's layers are shares of the same whole, so the scale is fixed from 0 to 100%.
         private func graph(_ history: [[Double]], _ colors: [NSColor], _ frame: NSRect) {
             let bottom = frame.minY + frame.height
-            fill(frame, .quinaryLabelColor, radius: Layout.radius)
+            fill(frame, .well, radius: Layout.radius)
             guard history.count >= 2 else { return }
 
             let step = frame.width / CGFloat(historyLen - 1)
@@ -635,4 +635,15 @@ private func separator(_ y: CGFloat) {
 private func fill(_ frame: NSRect, _ color: NSColor, radius: CGFloat) {
     color.setFill()
     NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
+}
+
+extension NSColor {
+    /// The quinary label color behind graph wells and empty bars. The macOS 26 SDK only accepts
+    /// `quinaryLabel`, and the macOS 27 SDK deprecates that spelling in favour of `quinaryLabelColor`.
+    /// Drop the branch once CI builds with Xcode 27.
+    #if compiler(>=6.4)
+    static let well = NSColor.quinaryLabelColor
+    #else
+    static let well = NSColor.quinaryLabel
+    #endif
 }
