@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Usage: sign.sh <path/to/Wisp.app>
-# Signs with the stable local identity (see setup-signing.sh) and the hardened
-# runtime. Falls back to ad-hoc when the identity isn't there (CI, a fresh Mac).
+# Usage: sign.sh <path/to/App.app>
+# Signs with the stable local identity (see setup-signing.sh) when there is one, so the
+# signature stays the same across rebuilds. Falls back to ad-hoc, which is enough to run Stats on
+# your own Mac.
 set -euo pipefail
 
 APP="$1"
-IDENTITY="${SIGN_IDENTITY:-Wisp Local Signing}"
+IDENTITY="${SIGN_IDENTITY:-Stats Local Signing}"
 
 if ! security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
-    echo "⚠ No \"$IDENTITY\" identity; signing ad-hoc."
-    echo "  Fix once with: ./scripts/setup-signing.sh"
+    echo "▸ No \"$IDENTITY\" identity; signing ad-hoc (./scripts/setup-signing.sh creates one)."
     IDENTITY="-"
 fi
 

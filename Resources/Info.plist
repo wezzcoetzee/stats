@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Stats</string>
+    <key>CFBundleDisplayName</key>
+    <string>Stats</string>
+    <key>CFBundleIdentifier</key>
+    <string>dev.stats.Stats</string>
+    <key>CFBundleExecutable</key>
+    <string>stats</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <!-- The popover uses NSApplication.activate(), new in macOS 14. Matches Package.swift. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <!-- Keeps it out of the Dock from launch. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

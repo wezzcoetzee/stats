@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # One-time: create a self-signed code signing identity in the login keychain.
 # Signing every build with the same certificate keeps the app's designated
-# requirement stable (bundle id plus certificate), so macOS treats each rebuild
-# as the same app, e.g. for Login Items. Ad-hoc signatures tie it to the binary
-# hash instead.
+# requirement stable, so macOS keeps Microphone / Screen Recording grants
+# across rebuilds. Ad-hoc signatures tie grants to the binary hash instead. Stats asks for no
+# permissions today, so this is optional: it only keeps the signature stable.
 set -euo pipefail
 
-IDENTITY="${SIGN_IDENTITY:-Wisp Local Signing}"
+IDENTITY="${SIGN_IDENTITY:-Stats Local Signing}"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
 if security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
@@ -17,7 +17,7 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-cat > "$WORK/cert.cnf" <<CNF
+cat > "$WORK/cert.cnf" <<EOF
 [req]
 distinguished_name = dn
 x509_extensions = ext
@@ -28,7 +28,7 @@ CN = $IDENTITY
 basicConstraints = critical, CA:false
 keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, codeSigning
-CNF
+EOF
 
 echo "▸ Creating \"$IDENTITY\"…"
 # System LibreSSL writes PKCS#12 that `security import` can read (OpenSSL 3 defaults can't).

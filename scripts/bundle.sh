@@ -1,45 +1,43 @@
-#!/usr/bin/env bash
-# Usage: bundle.sh [version]
-# Builds target/release/Wisp.app: the release binary, its Info.plist and icon,
-# signed via sign.sh. The version defaults to Cargo.toml's.
+#!/bin/bash
+# Usage: bundle.sh [release|debug] [app-dir] [version]
+# Builds Stats.app (build/Stats.app by default): the binary, Resources/Info.plist and the icon,
+# signed by sign.sh. A version, when given, overrides the one in Info.plist; release.sh passes it.
 set -euo pipefail
+
+CONFIG="${1:-release}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+APP_NAME="Stats"
+APP_DIR="${2:-$ROOT/build/$APP_NAME.app}"
+VERSION="${3:-}"
+# The executable's name, as CFBundleExecutable gives it.
+EXECUTABLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$ROOT/Resources/Info.plist")"
+MIN_MACOS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$ROOT/Resources/Info.plist")"
 
-VERSION="${1:-$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)}"
-APP="$ROOT/target/release/Wisp.app"
+echo "▸ Building ($CONFIG)…"
+swift build -c "$CONFIG" --package-path "$ROOT"
 
-echo "▸ Building release binary…"
-cargo build --release
+BIN_PATH="$(swift build -c "$CONFIG" --package-path "$ROOT" --show-bin-path)/$EXECUTABLE"
 
-echo "▸ Assembling Wisp.app…"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/wisp "$APP/Contents/MacOS/wisp"
-cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+echo "▸ Assembling $APP_NAME.app…"
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/Contents/MacOS"
+mkdir -p "$APP_DIR/Contents/Resources"
 
-# LSUIElement keeps it out of the Dock from launch. macOS 14 is the floor because the popover
-# uses NSApplication.activate().
-cat > "$APP/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>Wisp</string>
-  <key>CFBundleDisplayName</key><string>Wisp</string>
-  <key>CFBundleIdentifier</key><string>dev.wisp.Wisp</string>
-  <key>CFBundleExecutable</key><string>wisp</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-PLIST
+# SwiftPM's build engine links without telling ld the SDK, so the binary records the deployment
+# target as its SDK version, and AppKit then draws the older control style for compatibility.
+# Stamping the real SDK version gives the current system look.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+vtool -set-build-version macos "$MIN_MACOS" "$SDK_VERSION" -replace \
+    -output "$APP_DIR/Contents/MacOS/$EXECUTABLE" "$BIN_PATH"
+cp "$ROOT/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
+cp "$ROOT/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
-"$ROOT/scripts/sign.sh" "$APP"
+if [[ -n "$VERSION" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP_DIR/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP_DIR/Contents/Info.plist"
+fi
 
-echo "✓ Built $APP"
+"$ROOT/scripts/sign.sh" "$APP_DIR"
+
+echo "✓ Built $APP_DIR"
+echo "  Run:  open \"$APP_DIR\""
