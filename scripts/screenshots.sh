@@ -1,6 +1,6 @@
 #!/bin/sh
 # Captures the popover with live data and frames each capture as a 2880×1800 Mac App Store
-# screenshot. Raw captures go to screenshots/raw (the README uses these), framed ones to
+# screenshot. Raw captures go to screenshots/raw, framed ones (the README uses these) to
 # screenshots/framed. Takes about 20s: the captures run in parallel, each filling its graph first.
 set -eu
 cd "$(dirname "$0")/.."
