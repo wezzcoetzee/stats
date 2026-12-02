@@ -1,6 +1,8 @@
-# Build output (cargo, bundle.sh, release.sh)
-/target
-/dist
+# Build output (swift build, bundle.sh, release.sh)
+.build/
+build/
+dist/
+.swiftpm/
 
 # --snapshot renders, e.g. popover.png
 /*.png
