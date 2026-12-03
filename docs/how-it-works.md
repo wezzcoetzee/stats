@@ -106,4 +106,4 @@ All sources are in `Sources/Stats/` unless noted.
 | `scripts/sign.sh`, `scripts/setup-signing.sh` | Signs the app; creates the optional stable signing identity |
 | `scripts/screenshots.sh` | Captures the popover and frames App Store screenshots with `scripts/frame.swift` |
 | `assets/icon.svg` | Icon source; `scripts/icon.sh` regenerates `Resources/AppIcon.icns` from it (needs `rsvg-convert`) |
-| `docs/` | This page, and HTML design mocks for the popover, features and name |
+| `docs/` | This page |
