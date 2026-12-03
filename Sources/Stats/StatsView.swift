@@ -162,19 +162,26 @@ import AppKit
     }
 
     /// Forgets the pointer, every tab's keyboard row and any confirmation. For opening, when
-    /// whatever they pointed at belongs to the last visit.
+    /// whatever they pointed at belongs to the last visit. Also repaints, since the samples
+    /// recorded while closed didn't.
     func resetInteraction() {
         dropPointer()
         model.selections = Model.noSelections
         model.confirm = nil
         syncQuitTimer()
+        needsDisplay = true
     }
 
+    /// Adds a sample to the history, and repaints only while the popover is on screen: a closed
+    /// popover keeps its window offscreen, and AppKit would still repaint the view in it on
+    /// every tick.
     func record(_ sample: Sample) {
         if model.record(sample) {
             showPressureDot(sample.memory.pressure)
         }
-        needsDisplay = true
+        if window?.isVisible == true {
+            needsDisplay = true
+        }
     }
 
     /// Whether the CPU averaged 90% or more over the last 30 seconds. The menu bar and the

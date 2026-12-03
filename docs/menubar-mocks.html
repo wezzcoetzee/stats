@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu Bar Options</title>
+<style>
+  :root {
+    --fg: var(--foreground, #1d1d1f); --muted: var(--muted-foreground, #6e6e73);
+    --line: var(--border, #e3e3e8);
+    --bar-light: linear-gradient(#e9e9ee, #dcdce3); --bar-dark: linear-gradient(#3a3a52, #2b2b3d);
+    --warn: #c56a00; --warn-dark: #ffa64d; --crit: #d70015; --crit-dark: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:0 0 8px; color:var(--fg);
+         font:14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+  .opt { background:var(--card, #fff); }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .lede { color:var(--muted); margin:0 0 22px; }
+  .opt { border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .head h2 { font-size:15px; margin:0; }
+  .w { font-variant-numeric:tabular-nums; font-size:12px; color:var(--muted); }
+  .w b { color:var(--fg); }
+  .opt p { margin:10px 0 0; font-size:13px; color:var(--muted); }
+  .bars { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  @media (max-width: 600px) { .bars { grid-template-columns: 1fr; } }
+
+  /* A real-scale menu bar strip */
+  .mb { height:28px; border-radius:7px; display:flex; align-items:center; justify-content:flex-end;
+        gap:14px; padding:0 10px; overflow:hidden;
+        font:500 13px/1 -apple-system, "SF Pro Text", system-ui; font-variant-numeric:tabular-nums; }
+  .mb.light { background:var(--bar-light); color:#111; --t-warn:var(--warn); --t-crit:var(--crit); --track: rgba(0,0,0,.18); }
+  .mb.dark  { background:var(--bar-dark);  color:#fff; --t-warn:var(--warn-dark); --t-crit:var(--crit-dark); --track: rgba(255,255,255,.28); }
+  .mb .other { opacity:.85; display:flex; gap:14px; align-items:center; white-space:nowrap; }
+  .mb .other svg { width:15px; height:15px; fill:currentColor; }
+  .me { display:flex; align-items:center; gap:5px; padding:3px 5px; border-radius:5px; outline:1px dashed rgba(127,127,255,.7); outline-offset:1px; white-space:nowrap; }
+  .warn { color:var(--t-warn); }
+  .crit { color:var(--t-crit); }
+  .sep { opacity:.45; }
+
+  /* B: stacked */
+  .stack { display:grid; grid-template-columns:auto auto; column-gap:3px; row-gap:0; font-size:9px; line-height:10px; font-weight:600; }
+  .stack .k { opacity:.6; font-weight:600; letter-spacing:.02em; }
+  .stack .v { text-align:right; }
+
+  /* C/D: icon glyphs */
+  .ic { width:14px; height:14px; flex:none; }
+  .ic * { stroke:currentColor; fill:none; stroke-width:1.4; }
+  .ic .f { fill:currentColor; stroke:none; }
+  .pair { display:flex; align-items:center; gap:3px; }
+
+  /* E: twin gauges */
+  .gauge { width:5px; height:16px; border-radius:1.5px; background:var(--track); position:relative; overflow:hidden; }
+  .gauge i { position:absolute; left:0; right:0; bottom:0; background:currentColor; border-radius:1px; }
+  .gauge.warn i { background:var(--t-warn); }
+  .gauge.crit i { background:var(--t-crit); }
+
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:10px; background:var(--line); color:var(--fg); margin-left:6px; }
+</style></head><body><main>
+
+<p class="lede">Each is drawn at real size next to some usual menu bar icons. The dashed box marks the Stats item. The second strip in each card is the warning state: CPU high for a while (orange) and memory pressure critical (red). Widths are estimates for 13pt SF with monospaced digits, at worst case (100%).</p>
+
+<!-- symbols reused by "other" icons -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M12 18.5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm0-5c2 0 3.8.8 5.1 2.1l-1.6 1.6A5 5 0 0 0 12 15.8a5 5 0 0 0-3.5 1.4l-1.6-1.6A7.2 7.2 0 0 1 12 13.5Zm0-5c3.4 0 6.4 1.3 8.7 3.5l-1.6 1.6A10 10 0 0 0 12 10.8a10 10 0 0 0-7.1 2.8l-1.6-1.6A12.3 12.3 0 0 1 12 8.5Zm0-5c4.8 0 9.1 1.9 12.3 5L22.7 10A15 15 0 0 0 12 5.8 15 15 0 0 0 1.3 10L-.3 8.5C2.9 5.4 7.2 3.5 12 3.5Z"/></symbol>
+  <symbol id="batt" viewBox="0 0 24 24"><path d="M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm0 1.5a.5.5 0 0 0-.5.5v6c0 .3.2.5.5.5h16c.3 0 .5-.2.5-.5V9a.5.5 0 0 0-.5-.5H3Zm1 1.5h11v4H4v-4Zm18.5 0.5c.6.3 1 .9 1 1.5s-.4 1.2-1 1.5v-3Z"/></symbol>
+  <symbol id="cpu" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/><rect class="f" x="6" y="6" width="4" height="4" rx=".6"/><path d="M6 1v2.5M10 1v2.5M6 12.5V15M10 12.5V15M1 6h2.5M1 10h2.5M12.5 6H15M12.5 10H15"/></symbol>
+  <symbol id="mem" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="7" rx="1.2"/><path d="M4 11v2.5M6.7 11v2.5M9.3 11v2.5M12 11v2.5M4.5 6.5v2M7 6.5v2M9.5 6.5v2M12 6.5v2"/></symbol>
+</svg>
+
+<template id="others"><span class="other"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg><svg viewBox="0 0 24 24"><use href="#batt"/></svg><span>Wed 3 Dec 08:20</span></span></template>
+
+<!-- Current -->
+<section class="opt">
+  <div class="head"><h2>Today</h2><span class="w">≈ <b>132 px</b></span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me">CPU&nbsp;&nbsp;38% <span class="sep">│</span> MEM&nbsp;&nbsp;58%</span><span data-others></span></div>
+    <div class="mb dark"><span class="me">CPU&nbsp;&nbsp;<span class="warn">91%</span> <span class="sep">│</span> MEM&nbsp;&nbsp;<span class="crit">87%</span></span><span data-others></span></div>
+  </div>
+</section>
+
+<!-- A -->
+<section class="opt">
+  <div class="head"><h2>A · Stacked labels <span class="tag">recommended</span></h2><span class="w">≈ <b>46 px</b> · −65%</span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me"><span class="stack"><span class="k">CPU</span><span class="v">38%</span><span class="k">MEM</span><span class="v">58%</span></span></span><span data-others></span></div>
+    <div class="mb dark"><span class="me"><span class="stack"><span class="k">CPU</span><span class="v warn">91%</span><span class="k">MEM</span><span class="v crit">87%</span></span></span><span data-others></span></div>
+  </div>
+  <p>Two 9pt rows, the way iStat Menus does it. Keeps the labels, so it reads without learning anything, at a third of the width. Small, but the menu bar is 24pt tall and two 10pt lines fit.</p>
+</section>
+
+<!-- B -->
+<section class="opt">
+  <div class="head"><h2>B · Symbols for labels</h2><span class="w">≈ <b>84 px</b> · −36%</span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me"><span class="pair"><svg class="ic"><use href="#cpu"/></svg>38%</span>&nbsp;<span class="pair"><svg class="ic"><use href="#mem"/></svg>58%</span></span><span data-others></span></div>
+    <div class="mb dark"><span class="me"><span class="pair"><svg class="ic"><use href="#cpu"/></svg><span class="warn">91%</span></span>&nbsp;<span class="pair"><svg class="ic"><use href="#mem"/></svg><span class="crit">87%</span></span></span><span data-others></span></div>
+  </div>
+  <p>SF Symbols <code>cpu</code> and <code>memorychip</code> replace the words, and the divider goes. Full-size numbers, so the easiest to read at a glance; saves the least.</p>
+</section>
+
+<!-- C -->
+<section class="opt">
+  <div class="head"><h2>C · Numbers only</h2><span class="w">≈ <b>50 px</b> · −62%</span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me">38<span class="sep">·</span>58</span><span data-others></span></div>
+    <div class="mb dark"><span class="me"><span class="warn">91</span><span class="sep">·</span><span class="crit">87</span></span><span data-others></span></div>
+  </div>
+  <p>No labels, no percent signs: CPU first, memory second. Full-size type at nearly the width of A, but you have to know the order; VoiceOver still says both in full.</p>
+</section>
+
+<!-- D -->
+<section class="opt">
+  <div class="head"><h2>D · Twin gauges</h2><span class="w">≈ <b>22 px</b> · −83%</span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me"><span class="gauge"><i style="height:38%"></i></span><span class="gauge"><i style="height:58%"></i></span></span><span data-others></span></div>
+    <div class="mb dark"><span class="me"><span class="gauge warn"><i style="height:91%"></i></span><span class="gauge crit"><i style="height:87%"></i></span></span><span data-others></span></div>
+  </div>
+  <p>Two bars filled to the value, drawn as a template image so they follow the bar's appearance. Smallest by far, an icon's worth of space. You lose exact numbers until you open the popover.</p>
+</section>
+
+<!-- E -->
+<section class="opt">
+  <div class="head"><h2>E · Gauges with numbers</h2><span class="w">≈ <b>58 px</b> · −56%</span></div>
+  <div class="bars">
+    <div class="mb light"><span class="me"><span class="pair"><span class="gauge"><i style="height:38%"></i></span>38</span>&nbsp;<span class="pair"><span class="gauge"><i style="height:58%"></i></span>58</span></span><span data-others></span></div>
+    <div class="mb dark"><span class="me"><span class="pair"><span class="gauge warn"><i style="height:91%"></i></span><span class="warn">91</span></span>&nbsp;<span class="pair"><span class="gauge crit"><i style="height:87%"></i></span><span class="crit">87</span></span></span><span data-others></span></div>
+  </div>
+  <p>A thin bar before each number tells them apart without words, and you can read the level at a glance from the fill.</p>
+</section>
+
+</main>
+<script>
+  const t = document.getElementById('others');
+  document.querySelectorAll('[data-others]').forEach(el => el.replaceWith(t.content.cloneNode(true)));
+</script>
+</body></html>
