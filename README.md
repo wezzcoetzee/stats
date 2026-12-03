@@ -2,7 +2,7 @@
 
 <img src="assets/icon.svg" width="96" alt="Stats icon">
 
-A tiny macOS menu bar monitor. The menu bar shows `CPU 12% │ MEM 61%`; click it for two minutes of history, every core and the busiest processes, which you can quit from the list.
+A tiny macOS menu bar monitor. The menu bar shows CPU and memory in two small stacked rows; click it for two minutes of history, every core and the busiest processes, which you can quit from the list.
 
 <p>
   <img src="screenshots/framed/quit.jpg" width="49%" alt="Quit what is slowing you down: the CPU tab with a process row armed to quit">

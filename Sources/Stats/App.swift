@@ -15,8 +15,8 @@ private let tabKey = "tab"
 
 @MainActor
 final class Controller: NSObject, NSPopoverDelegate {
-    private let statusItem: NSStatusItem
-    private let font = menuBarFont()
+    private let statusItem = NSStatusBar.system.statusItem(withLength: MenuBarLabel.width)
+    private let label = MenuBarLabel()
     private let popover = NSPopover()
     private let view = StatsView(opaque: false)
     private let cpu = CpuSampler()
@@ -28,8 +28,6 @@ final class Controller: NSObject, NSPopoverDelegate {
     private var closedAt: SuspendingClock.Instant?
 
     override init() {
-        let width = TextStyle(font: font, color: .labelColor).width(title(cpu: "100%", memory: "100%")) + 12
-        statusItem = NSStatusBar.system.statusItem(withLength: width)
         super.init()
         // Remembers where you ⌘-drag the item to, across launches.
         statusItem.autosaveName = "stats"
@@ -47,8 +45,9 @@ final class Controller: NSObject, NSPopoverDelegate {
         view.onQuitFinished = { [weak self] in self?.refreshAfterQuit() }
 
         if let button = statusItem.button {
-            button.attributedTitle = statusTitle(
-                cpu: menuPercent("–"), memory: menuPercent("–"), cpuSustained: false, pressure: .normal)
+            label.frame = button.bounds
+            label.autoresizingMask = [.width, .height]
+            button.addSubview(label)
             button.setAccessibilityLabel("Stats")
             button.target = self
             button.action = #selector(togglePopover)
@@ -140,12 +139,16 @@ final class Controller: NSObject, NSPopoverDelegate {
         view.record(sample)
         guard let button = statusItem.button else { return }
         let sustained = view.cpuSustained
-        button.attributedTitle = statusTitle(
-            cpu: menuPercent(percentText(cpu)),
-            memory: menuPercent(percent(used)),
-            cpuSustained: sustained,
-            pressure: pressure
-        )
+        // CPU turns orange once it's been high for a while, memory with any pressure.
+        let memoryTint: MenuBarLabel.Tint = switch pressure {
+        case .normal: .plain
+        case .warning: .warning
+        case .critical: .critical
+        }
+        label.rows = [
+            .init(value: percentText(cpu), tint: sustained ? .warning : .plain),
+            .init(value: percent(used), tint: memoryTint),
+        ]
         let busy = sustained ? ", \(sustainedLabel)" : ""
         let pressureText = pressurePhrase(pressure).map { ", \($0)" } ?? ""
         button.setAccessibilityLabel(
@@ -213,47 +216,5 @@ final class Controller: NSObject, NSPopoverDelegate {
 private func schedule(after seconds: TimeInterval, repeats: Bool = false, _ action: @escaping @MainActor () -> Void) -> Timer {
     Timer.scheduledTimer(withTimeInterval: seconds, repeats: repeats) { _ in
         MainActor.assumeIsolated(action)
-    }
-}
-
-/// Padded to the width of "100%" with figure spaces, which are as wide as a digit, so the title
-/// always fills the width reserved for it and doesn't shift as values change.
-func menuPercent(_ percent: String) -> String {
-    String(repeating: "\u{2007}", count: max(0, 4 - percent.count)) + percent
-}
-
-private func title(cpu: String, memory: String) -> String {
-    "CPU \(cpu) │ MEM \(memory)"
-}
-
-/// The menu bar's own size, with digits of equal width so the title doesn't jitter.
-@MainActor
-private func menuBarFont() -> NSFont {
-    .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
-}
-
-/// The menu bar title, with the CPU value tinted orange while it's been high for a while, and the
-/// memory value when pressure isn't normal. The tints are dynamic, so they resolve against the
-/// menu bar's own appearance.
-@MainActor
-private extension Controller {
-    func statusTitle(cpu: String, memory: String, cpuSustained: Bool, pressure: Pressure) -> NSAttributedString {
-        let string = TextStyle(font: font, color: .labelColor).attributed(title(cpu: cpu, memory: memory))
-        func tint(at location: Int, _ value: String, _ color: NSColor) {
-            string.addAttribute(
-                .foregroundColor, value: color, range: NSRange(location: location, length: value.utf16.count))
-        }
-        if cpuSustained {
-            tint(at: "CPU ".utf16.count, cpu, warningText())
-        }
-        let memoryTint: NSColor? = switch pressure {
-        case .normal: nil
-        case .warning: warningText()
-        case .critical: criticalText()
-        }
-        if let memoryTint {
-            tint(at: string.length - memory.utf16.count, memory, memoryTint)
-        }
-        return string
     }
 }

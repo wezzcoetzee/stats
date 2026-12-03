@@ -12,7 +12,7 @@ The behaviour in detail, what it costs, where the numbers come from, and the fil
 
 ### Menu bar
 
-The menu bar shows the memory value in orange at warning pressure and red at critical, and the CPU value in orange once the last 30 seconds averaged 90% or more. The menu bar item stays pressed while the popover is open, and a click that closes the popover doesn't reopen it. While memory pressure isn't normal, the Memory tab's switch carries a small orange or red dot too, which VoiceOver and the tooltip describe. Orange and red text, here and in the popover, is darker in light mode so it stays readable; dots keep the system colours. The 10pt table headers and footer hints are stronger than the system's secondary text in light mode. Graph peaks at 100% keep their top line inside the well. Graph, core bar and legend fills are the system colours at 55% in light mode, 65% in dark and 85% with Increase Contrast. The Memory segment's dot only shows while you're on the CPU tab. Its percentages are padded with figure spaces to the width of "100%", so the title never shifts.
+The menu bar shows the memory value in orange at warning pressure and red at critical, and the CPU value in orange once the last 30 seconds averaged 90% or more. The menu bar item stays pressed while the popover is open, and a click that closes the popover doesn't reopen it. While memory pressure isn't normal, the Memory tab's switch carries a small orange or red dot too, which VoiceOver and the tooltip describe. Orange and red text, here and in the popover, is darker in light mode so it stays readable; dots keep the system colours. The 10pt table headers and footer hints are stronger than the system's secondary text in light mode. Graph peaks at 100% keep their top line inside the well. Graph, core bar and legend fills are the system colours at 55% in light mode, 65% in dark and 85% with Increase Contrast. The Memory segment's dot only shows while you're on the CPU tab. The two figures are stacked in 9pt rows, labels on the left and values right-aligned, in a fixed 63pt wide enough for "100%", so the item never shifts.
 
 Clicking anywhere outside the popover closes it.
 
@@ -41,8 +41,8 @@ Measured next to [exelban's Stats](https://github.com/exelban/stats) 3.0.23 with
 How it stays cheap:
 
 - It samples every 2s, and the timer has tolerance so macOS can group the wakeup with others. Opening the popover runs `ps` once, and adds one extra sample half a second in (which runs `ps` again and waits for it, so the per-process figures are measured over that half second and are exact at once), so the temperature and the per-process figures don't wait for the next one. Another a second in gives the frequency its second sensor sample.
-- The menu bar is a text title, so it isn't redrawn as an image.
-- The popover is a single view drawn in `drawRect:`, which AppKit only calls while it's on screen.
+- The menu bar is one small view that only redraws when a figure or its colour changes.
+- The popover is a single view drawn in `drawRect:`. A closed popover keeps its window offscreen, and AppKit still repaints a view in it, so samples taken while it's closed only update the history; opening repaints it.
 - The process list, temperature and frequency are the expensive samples. They only run while the popover is open, and off the main thread (see below). The sensor thread isn't started until the popover first opens.
 - Watching for clicks outside the popover uses a global event monitor that only exists while it's open.
 
@@ -52,7 +52,7 @@ How it stays cheap:
 flowchart LR
     T[NSTimer, 2s] --> C[host_processor_info<br/>per-core ticks]
     T --> M[host_statistics64<br/>+ sysctl pressure, swap]
-    C & M --> B[Menu bar title]
+    C & M --> B[Menu bar label]
     C & M --> V[Popover view]
     T -->|popover open| P[/bin/ps in background<br/>read on next tick/]
     T -->|popover open| S[sensor thread<br/>IOHID temperature<br/>IOReport frequency]
@@ -106,4 +106,4 @@ All sources are in `Sources/Stats/` unless noted.
 | `scripts/sign.sh`, `scripts/setup-signing.sh` | Signs the app; creates the optional stable signing identity |
 | `scripts/screenshots.sh` | Captures the popover and frames App Store screenshots with `scripts/frame.swift` |
 | `assets/icon.svg` | Icon source; `scripts/icon.sh` regenerates `Resources/AppIcon.icns` from it (needs `rsvg-convert`) |
-| `docs/` | This page, and HTML design mocks for the popover, features and name |
+| `docs/` | This page |
