@@ -16,6 +16,10 @@ The menu bar shows the memory value in orange at warning pressure and red at cri
 
 Clicking anywhere outside the popover closes it.
 
+### Settings
+
+The ⚙ at the bottom right of the popover pulls down Open at Login and Quit Stats. Open at Login is the app's own login item (`SMAppService.mainApp`), the same switch as its row in System Settings → General → Login Items, so its checkmark is read from macOS each time the menu opens and never disagrees with it. If it was switched off in System Settings, choosing it opens Login Items there, since only you can switch it back on.
+
 ### Quitting a process
 
 Hover a row and click its ✕ to quit it. The ✕ turns into a red disc with a white cross when the pointer is on it, and the click happens on mouse-up, so you can press, drag off and let go to cancel. Only ⌥ force quits: ⌥-click, ⌥⌘⌫ or VoiceOver's "Force Quit". Force quitting an app (which may hold unsaved work) from the mouse or keyboard first reads "Confirm" in red for 3 seconds, and a second ⌥-click or ⌥⌘⌫ on the same row does it (a second press within the system's double-click interval, capped at half a second, is ignored, and an armed row reads "Confirm" only while ⌥ is held, "Quit" or "Show" otherwise); other processes and VoiceOver's action go straight through. The row reads "Quit" (or "Force Quit" with ⌥ held) while armed. Apps are asked to quit the way ⌘Q would, so they can save first, and an app that refuses is never signalled instead; other processes get SIGTERM or SIGKILL. The row stays, dimmed and reading "Quitting…", until the process is gone (not merely out of the top 8; it's checked a few times a second while a quit is pending, so the row goes within about a third of a second), or "Still running" in orange after 5 seconds. A stuck app is usually waiting on a save dialog, so on its row a plain click, ⌘⌫ or VoiceOver's "Quit" brings the app forward and the armed row reads "Show"; a stuck process that isn't an app has no plain action. If the request can't be sent it reads "Couldn't quit" in orange for 3 seconds. While a row shows one of these, only ⌥ (force quit) acts on it, besides "Show". Only your own processes can be quit, and not `loginwindow` or `launchd`, which end your session. Rows you can't quit have no ✕ and keep their icon; hovering or selecting one swaps the figure for why: "System" for root's and those two, "Other user" for other users'. A row in a held list whose process has gone reads "Exited", dimmed, and its ✕ does nothing. While the pointer is over the rows the list holds still, with only the figures updating, and its order and membership update when it leaves, except when a sample shows a quit finished: the row goes at once, and the next click needs a fresh mouse move. The table refills at once rather than waiting for the next sample.
@@ -87,6 +91,7 @@ All sources are in `Sources/Stats/` unless noted.
 | `main.swift`, `App.swift` | Entry point; status item, popover, sample timer, tab switching, click-outside-to-close, first responder |
 | `Models.swift` | The values the samplers produce and the UI shows |
 | `StatsView.swift` | The popover view: events, keyboard, tooltips and the quit flow, with its pending-quit timer |
+| `LoginItem.swift` | The settings menu's Open at Login item |
 | `ViewModel.swift` | The view's model: history, rows, selection and quit states |
 | `ViewDrawing.swift` | Layout and drawing for both tabs |
 | `ViewAccessibility.swift` | VoiceOver elements, recorded from the drawing code |

@@ -2,7 +2,7 @@ import AppKit
 
 // The popover. A CPU / Memory tab switch over one custom view that draws the chosen tab in
 // drawRect:, so there's no view tree or layout engine to run, and AppKit only calls it while
-// the popover is on screen. The tab switch and the Quit Stats button are the only subviews.
+// the popover is on screen. The tab switch and the settings menu are the only subviews.
 //
 // Both tabs are the same height and start their process rows at the same y, so the table and
 // footer never jump when switching.
@@ -41,7 +41,7 @@ import AppKit
 //
 // The view is first responder while the popover is open: ↑/↓ select a row (so does clicking one
 // outside its ✕), ⌘⌫ quits it (⌥⌘⌫ forces; either beeps when it can send nothing), ⌘1/⌘2 switch
-// tabs and Esc closes. ⌘⌫ and ⌥⌘⌫ ignore key auto-repeat. Each tab remembers its own selection,
+// tabs, ⌘Q quits Stats and Esc closes. ⌘⌫ and ⌥⌘⌫ ignore key auto-repeat. Each tab remembers its own selection,
 // which follows its process across updates. When the process goes away nothing is selected
 // (VoiceOver hears "No selection"), and the next ↓ lands on the row now at its index, ↑ on the one
 // above. A selected row keeps its figure (or its reason, when it can't be quit). The footer's hint
@@ -84,7 +84,7 @@ import AppKit
     let efficiencyCores = CPU.efficiencyCoreCount()
     /// Paint a window background. The popover supplies its own; offscreen snapshots don't.
     private let paintsBackground: Bool
-    let quitButton = StatsView.makeQuitButton()
+    let settings = StatsView.makeSettingsMenu()
     /// VoiceOver's elements, built when it first asks and kept so its focus survives updates.
     var elements: [Slot] = []
     /// Polls pending quits and a confirmation's deadline. Only exists while either is pending and
@@ -97,7 +97,7 @@ import AppKit
         paintsBackground = opaque
         super.init(frame: NSRect(x: 0, y: 0, width: Layout.width, height: Layout.height))
         addSubview(tabs)
-        addSubview(quitButton)
+        addSubview(settings)
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -128,7 +128,7 @@ import AppKit
         Painter(model: model, tab: tab, efficiencyCores: efficiencyCores, items: items)
     }
 
-    // The tab switch and the Quit Stats button are real views, so they stay in the children,
+    // The tab switch and the settings menu are real views, so they stay in the children,
     // around the drawn items, in visual order.
     override func accessibilityChildren() -> [Any]? {
         accessibilityElements()
@@ -148,8 +148,8 @@ import AppKit
         tabs.selectedSegment = tab.rawValue
         showPressureDot(model.pressure)
         setFrameSize(NSSize(width: Layout.width, height: Layout.height))
-        let size = quitButton.frame.size
-        quitButton.setFrameOrigin(NSPoint(
+        let size = settings.frame.size
+        settings.setFrameOrigin(NSPoint(
             x: Layout.width - Layout.pad - size.width,
             y: Layout.height - Layout.pad - size.height
         ))
@@ -533,6 +533,8 @@ import AppKit
             }
         case (true, KeyCode.one): selectTab(.cpu)
         case (true, KeyCode.two): selectTab(.memory)
+        // A menu bar app has no main menu to carry ⌘Q, and the settings menu only offers it.
+        case (true, KeyCode.q): NSApplication.shared.terminate(nil)
         default: return false
         }
         return true
@@ -585,18 +587,25 @@ import AppKit
         return tabs
     }
 
-    /// ⌘Q works while the popover is open, since a menu bar app has no main menu to carry it.
-    private static func makeQuitButton() -> NSButton {
-        let button = NSButton(
-            title: "Quit Stats",
-            target: NSApplication.shared,
-            action: #selector(NSApplication.terminate(_:))
-        )
+    /// A gear that pulls down Open at Login and Quit Stats. ⌘Q itself is handled in handleKey.
+    private static func makeSettingsMenu() -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
         button.controlSize = .small
-        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        button.keyEquivalent = "q"
-        button.keyEquivalentModifierMask = .command
+        button.imagePosition = .imageOnly
+        (button.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+        button.toolTip = "Settings"
+        button.setAccessibilityLabel("Settings")
+        // A pull-down shows its first item on the button and leaves it out of the menu.
+        let face = NSMenuItem()
+        face.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")
+        let quit = NSMenuItem(title: "Quit Stats", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApplication.shared
+        for item in [face, LoginMenuItem(), .separator(), quit] {
+            button.menu?.addItem(item)
+        }
         button.sizeToFit()
+        // sizeToFit still leaves room for the arrow it doesn't draw.
+        button.frame.size.width = 24
         return button
     }
 }
@@ -618,6 +627,7 @@ extension StatsView: NSViewToolTipOwner {
 private enum KeyCode {
     static let one: UInt16 = 18
     static let two: UInt16 = 19
+    static let q: UInt16 = 12
     static let delete: UInt16 = 51
     static let down: UInt16 = 125
     static let up: UInt16 = 126
