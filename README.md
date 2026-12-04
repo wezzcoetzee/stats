@@ -29,7 +29,7 @@ The app is not notarized, so the first launch shows "Apple could not verify Stat
 xattr -dr com.apple.quarantine /Applications/Stats.app
 ```
 
-To start it at login, add it under System Settings → General → Login Items. New menu bar items appear on the far left, which can be behind the notch; ⌘-drag it where you want it.
+To start it at login, turn on Open at Login in the ⚙ menu at the bottom of the popover (Quit Stats lives there too). New menu bar items appear on the far left, which can be behind the notch; ⌘-drag it where you want it.
 
 ## Build
 

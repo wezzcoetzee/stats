@@ -32,7 +32,7 @@ extension StatsView {
         static let sectionBreak: CGFloat = 20
         static let tableHeader: CGFloat = 18
         static let row: CGFloat = 20
-        /// Gap, separator, gap and the Quit Stats button.
+        /// Gap, separator, gap and the settings menu.
         static let footer = 6 + 1 + 8 + 20 + pad
         /// Extra space above the load average, which sits apart from the core captions.
         static let loadGap: CGFloat = 4
@@ -82,7 +82,7 @@ extension StatsView {
             footerHint()
         }
 
-        /// The keys that do something now, level with the Quit Stats button's label, and short
+        /// The keys that do something now, level with the settings menu, and short
         /// enough to stay clear of it (the longest is the first). A selected row says what its keys
         /// do, if anything. VoiceOver has the keys' own announcements.
         private func footerHint() {

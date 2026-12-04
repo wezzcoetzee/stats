@@ -71,7 +71,7 @@ extension StatsView {
     /// VoiceOver's custom actions on a row we may quit, and whether each forces.
     private static let quitActions = [(name: "Quit", force: false), (name: "Force Quit", force: true)]
 
-    /// The accessibility children: the tab switch, the drawn items, then Quit Stats. An element is
+    /// The accessibility children: the tab switch, the drawn items, then the settings menu. An element is
     /// reused for the item with its key, with a new label and frame, so VoiceOver keeps its place.
     func accessibilityElements() -> [Any] {
         let items = drawnItems()
@@ -83,7 +83,7 @@ extension StatsView {
             }
             return makeSlot(item)
         }
-        return [tabs] + elements.map(\.element) + [quitButton]
+        return [tabs] + elements.map(\.element) + [settings]
     }
 
     /// The items the current tab draws, from a drawing pass into a bitmap that's thrown away.
