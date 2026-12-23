@@ -80,7 +80,7 @@ To render the popover to a PNG with live data, without clicking anything:
 build/Stats.app/Contents/MacOS/stats --snapshot popover.png [--dark] [--memory] [--hover]
 ```
 
-`--dark` renders in dark mode, `--memory` the Memory tab, and `--hover` puts the pointer on the ✕ of the first process you may quit, showing it armed. It takes about 15s, since it fills the graph first, and reads processes and sensors twice a second apart so process CPU is measured as in the app and the frequency has its two samples.
+`--dark` renders in dark mode, `--memory` the Memory tab, and `--hover` puts the pointer on the ✕ of the first process you may quit, showing it armed. It takes about 15s, since it fills the graph first, and reads processes and sensors twice a second apart so process CPU is measured as in the app and the frequency has its two samples. It always renders at 2×, and leaves Stats itself out of the process list.
 
 ## Layout
 
