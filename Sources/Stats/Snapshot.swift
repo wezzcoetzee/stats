@@ -11,6 +11,11 @@ enum Snapshot {
         let errorDescription: String?
     }
 
+    /// Renders at 2× whatever display is attached.
+    private final class RetinaWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
     /// The sample the process and sensor baselines are taken after, 4 samples (1s) before the end.
     private static let baselineAt = historyLen - 5
 
@@ -40,7 +45,13 @@ enum Snapshot {
         _ = sensors.finish()
         sensors.start()
         processes.start()
-        view.setProcesses(processes.finish(topProcesses) ?? Top())
+        // `screenshots.sh` runs several captures at once, which would fill the list with Stats.
+        let all = processes.finish(.max) ?? Top()
+        let own = ProcessInfo.processInfo.processName
+        view.setProcesses(Top(
+            cpu: Array(all.cpu.lazy.filter { $0.name != own }.prefix(topProcesses)),
+            memory: Array(all.memory.lazy.filter { $0.name != own }.prefix(topProcesses))
+        ))
         if let readings = sensors.finish() {
             view.setReadings(readings)
         }
@@ -48,8 +59,7 @@ enum Snapshot {
             view.hoverFirstQuit()
         }
 
-        // An offscreen window gives the view a Retina backing scale.
-        let window = NSWindow(
+        let window = RetinaWindow(
             contentRect: view.frame,
             styleMask: .borderless,
             backing: .buffered,

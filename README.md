@@ -5,6 +5,8 @@
 A tiny macOS menu bar monitor. The menu bar shows CPU and memory in two small stacked rows; click it for two minutes of history, every core and the busiest processes, which you can quit from the list.
 
 <p>
+  <img src="screenshots/framed/cpu.jpg" width="49%" alt="Your Mac at a glance: the CPU tab with history, cores and the busiest processes">
+  <img src="screenshots/framed/memory.jpg" width="49%" alt="Memory, the way Activity Monitor splits it: the Memory tab in light mode">
   <img src="screenshots/framed/quit.jpg" width="49%" alt="Quit what is slowing you down: the CPU tab with a process row armed to quit">
   <img src="screenshots/framed/memory-dark.jpg" width="49%" alt="17 MB, a fraction of a percent of CPU: the Memory tab in dark mode">
 </p>
