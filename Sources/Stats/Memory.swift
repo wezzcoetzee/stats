@@ -3,6 +3,10 @@ import Darwin
 // Memory, split the way Activity Monitor's Memory tab splits it. The type lives in Models.swift.
 
 extension Memory {
+    /// Physical RAM size and VM page size are boot-time constants.
+    private static let totalBytes: UInt64? = Sys.sysctl("hw.memsize")
+    private static let pageSize = UInt64(sysconf(_SC_PAGESIZE))
+
     static func sample() -> Memory? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(
@@ -13,11 +17,11 @@ extension Memory {
                 host_statistics64(Sys.host(), HOST_VM_INFO64, $0, &count)
             }
         }
-        guard status == KERN_SUCCESS, let total: UInt64 = Sys.sysctl("hw.memsize") else {
+        guard status == KERN_SUCCESS, let total = totalBytes else {
             return nil
         }
 
-        let pageSize = UInt64(sysconf(_SC_PAGESIZE))
+        let pageSize = Self.pageSize
         func bytes(_ pages: UInt32) -> UInt64 { UInt64(pages) * pageSize }
 
         let swap: xsw_usage? = Sys.sysctl("vm.swapusage")

@@ -42,6 +42,12 @@ final class ProcessSampler {
         var started: TimeInterval
     }
 
+    /// Boot-time constant: logical core count never changes while running.
+    private static let logicalCoresCount: Double = {
+        let count: Int32? = Sys.sysctl("hw.logicalcpu")
+        return Double(max(1, count ?? 1))
+    }()
+
     /// The run in flight.
     private var running: Run?
     /// The run to measure the next one against.
@@ -77,10 +83,10 @@ final class ProcessSampler {
         if let window, window < minWindow { return nil }
 
         let ourUid = getuid()
-        let cores = Self.logicalCores()
+        let cores = Self.logicalCoresCount
         let previous = baseline?.times
         var times = CpuTimes()
-        var all: [TopProcess] = String(decoding: data ?? Data(), as: UTF8.self)
+        let all: [TopProcess] = String(decoding: data ?? Data(), as: UTF8.self)
             .split(whereSeparator: \.isNewline)
             .compactMap { parsePsLine($0, ourUid: ourUid) }
             .map { parsed in
@@ -99,8 +105,8 @@ final class ProcessSampler {
             }
         baseline = (run.started, times)
         return Top(
-            cpu: Self.busiest(&all, n) { $0.cpu },
-            memory: Self.busiest(&all, n) { Double($0.memory) }
+            cpu: Self.busiest(all, n) { $0.cpu },
+            memory: Self.busiest(all, n) { Double($0.memory) }
         )
     }
 
@@ -115,16 +121,83 @@ final class ProcessSampler {
         baseline = nil
     }
 
-    private static func logicalCores() -> Double {
-        let count: Int32? = Sys.sysctl("hw.logicalcpu")
-        return Double(max(1, count ?? 1))
+    private static func busiest(
+        _ all: [TopProcess], _ n: Int, by key: (TopProcess) -> Double
+    ) -> [TopProcess] {
+        guard n > 0 else { return [] }
+        if n >= all.count {
+            return all.sorted { key($0) > key($1) }
+        }
+        // Keep only the top `n` in descending order, avoiding a full O(N log N) sort of every
+        // process on the system.
+        var top: [TopProcess] = []
+        top.reserveCapacity(n)
+        for process in all {
+            let value = key(process)
+            if top.count == n, value <= key(top[n - 1]) {
+                continue
+            }
+            var index = top.count
+            while index > 0 && value > key(top[index - 1]) {
+                index -= 1
+            }
+            if top.count == n {
+                top.removeLast()
+            }
+            top.insert(process, at: index)
+        }
+        return top
+    }
+}
+
+/// Runs `ProcessSampler` on a background serial queue so spawning `/bin/ps`, reading its output,
+/// and querying per-process memory footprints never block the main thread.
+final class AsyncProcessSampler: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "stats.processes", qos: .userInitiated)
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+    private var inFlight = false
+    /// Owned exclusively by `queue`.
+    private let sampler = ProcessSampler()
+
+    /// Runs a process sample in the background and delivers the result on the main actor.
+    /// Coalesces overlapping requests so at most one sample runs at a time.
+    func sample(_ n: Int, completion: @escaping @MainActor @Sendable (Top?) -> Void) {
+        let gen: UInt64? = lock.withLock {
+            if inFlight { return nil }
+            inFlight = true
+            return generation
+        }
+        guard let gen else { return }
+        queue.async { [self] in
+            let top: Top? = autoreleasepool {
+                guard currentGeneration() == gen else { return nil }
+                sampler.start()
+                return sampler.finish(n)
+            }
+            let deliver = lock.withLock { () -> Bool in
+                inFlight = false
+                return generation == gen
+            }
+            guard deliver else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { completion(top) }
+            }
+        }
     }
 
-    private static func busiest(
-        _ all: inout [TopProcess], _ n: Int, by key: (TopProcess) -> Double
-    ) -> [TopProcess] {
-        all.sort { key($0) > key($1) }
-        return Array(all.prefix(n))
+    /// Cancels any pending delivery and forgets the baseline once the popover closes.
+    func discard() {
+        lock.withLock {
+            generation &+= 1
+        }
+        queue.async { [self] in
+            sampler.discard()
+        }
+    }
+
+    private func currentGeneration() -> UInt64 {
+        lock.withLock { generation }
     }
 }
 
@@ -204,11 +277,14 @@ func parsePsLine(
           let seconds = parseCpuTime(fields[4])
     else { return nil }
     let name = fields[5...].joined(separator: " ")
+    // `proc_pid_rusage` always fails with EPERM for other users' processes without root, so skip
+    // the syscall for them and go straight to `ps`'s RSS.
+    let memory = (uid == ourUid ? footprint(pid) : nil) ?? rssKib * 1024
     let process = TopProcess(
         pid: pid,
         name: name,
         cpu: cpu / 100,
-        memory: footprint(pid) ?? rssKib * 1024,
+        memory: memory,
         permission: Permission(uid: uid, ourUid: ourUid, name: name)
     )
     return (process, seconds)

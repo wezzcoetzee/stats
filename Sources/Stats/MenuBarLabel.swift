@@ -16,6 +16,9 @@ final class MenuBarLabel: NSView {
 
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
     private static let label = TextStyle(font: font, color: .secondaryLabelColor)
+    private static let plainStyle = TextStyle(font: font, color: .labelColor)
+    private static let warningStyle = TextStyle(font: font, color: warningText())
+    private static let criticalStyle = TextStyle(font: font, color: criticalText())
     private static let names = ["CPU", "MEM"]
     /// From one row's baseline to the next.
     private static let pitch: CGFloat = 10
@@ -25,7 +28,7 @@ final class MenuBarLabel: NSView {
     /// Wide enough for the longest label and "100%", so the item never changes size.
     static let width: CGFloat = {
         let names = MenuBarLabel.names.map(label.width).max() ?? 0
-        let value = TextStyle(font: font, color: .labelColor).width("100%")
+        let value = plainStyle.width("100%")
         return (pad + names + gap + value + pad).rounded(.up)
     }()
 
@@ -47,20 +50,16 @@ final class MenuBarLabel: NSView {
         let firstBaseline = (bounds.midY + (font.capHeight - Self.pitch) / 2).rounded()
         for (index, (name, row)) in zip(Self.names, rows).enumerated() {
             let top = firstBaseline + CGFloat(index) * Self.pitch - font.ascender
-            Self.label.draw(name, x: Self.pad, y: top)
-            TextStyle(font: font, color: row.tint.color)
-                .drawRight(row.value, right: bounds.width - Self.pad, y: top)
+            Self.label.drawAt(name, x: Self.pad, y: top)
+            style(for: row.tint).drawRight(row.value, right: bounds.width - Self.pad, y: top)
         }
     }
-}
 
-private extension MenuBarLabel.Tint {
-    /// Dynamic colours, so they resolve against the menu bar's own appearance.
-    var color: NSColor {
-        switch self {
-        case .plain: .labelColor
-        case .warning: warningText()
-        case .critical: criticalText()
+    private func style(for tint: Tint) -> TextStyle {
+        switch tint {
+        case .plain: Self.plainStyle
+        case .warning: Self.warningStyle
+        case .critical: Self.criticalStyle
         }
     }
 }

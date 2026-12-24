@@ -76,7 +76,7 @@ struct Memory {
 // MARK: Processes
 
 /// One of the busiest processes, as `ps` reported it.
-struct TopProcess {
+struct TopProcess: Sendable {
     var pid: pid_t
     var name: String
     /// CPU as a share of the whole machine, so it's on the same scale as the headline.
@@ -89,7 +89,7 @@ struct TopProcess {
 }
 
 /// Whether we may quit a process, and if not, why. Derived once from its owner when parsed.
-enum Permission {
+enum Permission: Sendable {
     /// It runs as us and isn't session critical.
     case allowed
     /// Root's, or ours but ends the session when quit.
@@ -124,7 +124,7 @@ enum Permission {
 }
 
 /// The busiest processes by CPU and by memory, busiest first.
-struct Top {
+struct Top: Sendable {
     var cpu: [TopProcess] = []
     var memory: [TopProcess] = []
 

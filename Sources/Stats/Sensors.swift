@@ -49,10 +49,11 @@ final class SensorSampler {
             // itself and never leave it; only the mailbox is shared.
             let mailbox = mailbox
             let worker = Thread {
-                var sensors = Sensors()
+                var sensors = autoreleasepool { Sensors() }
                 while true {
                     mailbox.awaitRequest()
-                    mailbox.deliver(sensors.sample())
+                    let readings = autoreleasepool { sensors.sample() }
+                    mailbox.deliver(readings)
                 }
             }
             worker.name = "stats.sensors"
@@ -143,8 +144,15 @@ private final class Temperature {
 
     /// Average of the live die sensors.
     func read() -> Double? {
-        let celsius = die.compactMap(Self.celsius)
-        return celsius.isEmpty ? nil : celsius.reduce(0, +) / Double(celsius.count)
+        var sum = 0.0
+        var count = 0
+        for service in die {
+            if let value = Self.celsius(of: service) {
+                sum += value
+                count += 1
+            }
+        }
+        return count == 0 ? nil : sum / Double(count)
     }
 
     private static func celsius(of service: IOHIDServiceClient) -> Double? {
@@ -185,8 +193,9 @@ private struct FrequencyReader {
     private let channels: CFMutableDictionary
     private var tables: [ClusterTable]
     private var cores: [CoreChannel] = []
-    /// Cumulative residencies at the previous sample.
+    /// Cumulative residencies at the previous sample, and a reusable buffer for the next read.
     private var baseline: [Int64] = []
+    private var scratch: [Int64] = []
     private var baselineAt: SuspendingClock.Instant?
 
     init?() {
@@ -238,6 +247,7 @@ private struct FrequencyReader {
             total += width
         }
         baseline = Array(repeating: 0, count: total)
+        scratch = Array(repeating: 0, count: total)
         return tables.allSatisfy { $0.cores > 0 }
     }
 
@@ -254,29 +264,28 @@ private struct FrequencyReader {
         }
     }
 
-    /// The cumulative time each core has spent in each frequency state.
-    private func readResidencies() -> [Int64]? {
-        guard let items = createSample(), items.count == cores.count else { return nil }
-        var residencies = Array(repeating: Int64(0), count: baseline.count)
+    /// The cumulative time each core has spent in each frequency state, written into `scratch`.
+    private mutating func readResidencies() -> Bool {
+        guard let items = createSample(), items.count == cores.count else { return false }
         for (item, core) in zip(items, cores) {
-            guard IOReportChannelGetChannelID(item) == core.id else { return nil }
+            guard IOReportChannelGetChannelID(item) == core.id else { return false }
             for (state, slot) in core.residencies.enumerated() {
-                residencies[slot] = IOReportStateGetResidency(item, core.inactive + Int32(state))
+                scratch[slot] = IOReportStateGetResidency(item, core.inactive + Int32(state))
             }
         }
-        return residencies
+        return true
     }
 
     /// Average frequency since the previous call.
     mutating func sample() -> Double? {
-        let latest = readResidencies()
+        let ok = readResidencies()
         let now = SuspendingClock.now
         let previousAt = baselineAt
-        baselineAt = latest == nil ? nil : now
-        guard let latest else { return nil }
-        defer { baseline = latest }
+        baselineAt = ok ? now : nil
+        guard ok else { return nil }
+        defer { swap(&baseline, &scratch) }
         guard let previousAt, now - previousAt <= staleAfter else { return nil }
-        return average(from: baseline, to: latest)
+        return average(from: baseline, to: scratch)
     }
 
     /// Residency-weighted average per cluster over every core in it, then over both clusters by

@@ -134,6 +134,70 @@ extension StatsView {
         let plain: PlainAction?
     }
 
+    /// A sample whose layers stack from 0 to 1 in a graph.
+    protocol StackedSample {
+        var total: Double { get }
+        /// Cumulative top of `layer` (0-indexed from the bottom), clamped to 0...1.
+        func stackedTop(_ layer: Int) -> Double
+    }
+
+    /// Stacked bottom to top: system, user.
+    struct CpuPoint: StackedSample {
+        var system: Double
+        var user: Double
+
+        var total: Double { system + user }
+
+        func stackedTop(_ layer: Int) -> Double {
+            let sum = layer == 0 ? system : system + user
+            return min(max(sum, 0), 1)
+        }
+    }
+
+    /// Stacked bottom to top, as shares of total memory: app, wired, compressed.
+    struct MemoryPoint: StackedSample {
+        var app: Double
+        var wired: Double
+        var compressed: Double
+
+        var total: Double { app + wired + compressed }
+
+        func stackedTop(_ layer: Int) -> Double {
+            let sum = switch layer {
+            case 0: app
+            case 1: app + wired
+            default: app + wired + compressed
+            }
+            return min(max(sum, 0), 1)
+        }
+    }
+
+    /// Fixed-capacity ring buffer for graph history: O(1) append with zero per-tick allocations.
+    struct History<Element> {
+        private var storage: [Element] = []
+        private var head = 0
+
+        var count: Int { storage.count }
+        var indices: Range<Int> { 0..<storage.count }
+        var last: Element? { storage.isEmpty ? nil : self[storage.count - 1] }
+
+        subscript(index: Int) -> Element {
+            storage[(head + index) % storage.count]
+        }
+
+        mutating func append(_ element: Element) {
+            if storage.count < historyLen {
+                if storage.isEmpty {
+                    storage.reserveCapacity(historyLen)
+                }
+                storage.append(element)
+            } else {
+                storage[head] = element
+                head = (head + 1) % historyLen
+            }
+        }
+    }
+
     @MainActor struct Model {
         /// The CPU counts as busy when the last 30s (15 samples) averaged at least this much.
         static let sustainedCpu = 0.9
@@ -143,10 +207,8 @@ extension StatsView {
         static let noSelections = Array(repeating: Selection(), count: Tab.allCases.count)
 
         var latest: Sample?
-        /// Stacked bottom to top: system, user.
-        var cpuHistory: [[Double]] = []
-        /// Stacked bottom to top, as shares of total memory: app, wired, compressed.
-        var memoryHistory: [[Double]] = []
+        var cpuHistory = History<CpuPoint>()
+        var memoryHistory = History<MemoryPoint>()
         var readings = Readings()
         var byCpu: [Row] = []
         var byMemory: [Row] = []
@@ -183,25 +245,39 @@ extension StatsView {
         /// Adds a sample to the history, and says whether the memory pressure changed.
         mutating func record(_ sample: Sample) -> Bool {
             let (cpu, memory) = (sample.cpu, sample.memory)
-            Self.push(&cpuHistory, [cpu.system, cpu.user])
+            cpuHistory.append(CpuPoint(system: cpu.system, user: cpu.user))
             let total = Double(memory.total)
-            Self.push(&memoryHistory, [memory.app, memory.wired, memory.compressed].map { Double($0) / total })
+            memoryHistory.append(MemoryPoint(
+                app: Double(memory.app) / total,
+                wired: Double(memory.wired) / total,
+                compressed: Double(memory.compressed) / total
+            ))
             let changed = pressure != memory.pressure
             latest = sample
             return changed
         }
 
-        private static func push(_ history: inout [[Double]], _ value: [Double]) {
-            if history.count == historyLen {
-                history.removeFirst()
-            }
-            history.append(value)
+        /// Drops per-visit state (process rows with app icons, sensor readings, held samples and
+        /// transient UI state) when the popover closes, so nothing stays retained while closed.
+        mutating func clearTransient() {
+            readings = Readings()
+            byCpu.removeAll()
+            byMemory.removeAll()
+            hover = nil
+            press = nil
+            held = nil
+            quits.removeAll()
+            confirm = nil
         }
 
         /// Whether the last `sustainedSamples` samples of system plus user averaged `sustainedCpu`.
         var cpuSustained: Bool {
             guard cpuHistory.count >= Self.sustainedSamples else { return false }
-            let sum = cpuHistory.suffix(Self.sustainedSamples).joined().reduce(0, +)
+            let start = cpuHistory.count - Self.sustainedSamples
+            var sum = 0.0
+            for i in start..<cpuHistory.count {
+                sum += cpuHistory[i].total
+            }
             return sum / Double(Self.sustainedSamples) >= Self.sustainedCpu
         }
 
