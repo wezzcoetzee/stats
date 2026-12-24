@@ -20,13 +20,25 @@ import Testing
 @MainActor @Test func sustainedNeedsHalfAMinuteAt90Percent() {
     func busy(_ share: Double, _ samples: Int) -> Bool {
         var model = StatsView.Model()
-        model.cpuHistory = Array(repeating: [share, 0], count: samples)
+        for _ in 0..<samples {
+            model.cpuHistory.append(StatsView.CpuPoint(system: share, user: 0))
+        }
         return model.cpuSustained
     }
     let samples = StatsView.Model.sustainedSamples
     #expect(busy(0.9, samples))
     #expect(!busy(0.9, samples - 1))
     #expect(!busy(0.89, samples))
+}
+
+@Test func historyRingBufferKeepsNewestSamples() {
+    var history = StatsView.History<Int>()
+    for i in 0..<(historyLen + 10) {
+        history.append(i)
+    }
+    #expect(history.count == historyLen)
+    #expect(history[0] == 10)
+    #expect(history.last == historyLen + 9)
 }
 
 @Test func truncationTailStartsAWord() {

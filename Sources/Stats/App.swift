@@ -1,6 +1,9 @@
 import AppKit
 
 private let intervalSeconds = 2.0
+/// Wider timer tolerance while the popover is closed so macOS can coalesce wakeups.
+private let closedTolerance = intervalSeconds * 0.25
+private let openTolerance = intervalSeconds * 0.1
 /// An extra sample this soon after launch, so "Collecting…" is rarely seen, and an extra
 /// process and sensor refresh this soon after opening, so they don't wait for the next tick.
 private let extraTickSeconds = 0.5
@@ -20,8 +23,12 @@ final class Controller: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let view = StatsView(opaque: false)
     private let cpu = CpuSampler()
-    private let processes = ProcessSampler()
+    private let processes = AsyncProcessSampler()
     private let sensors = SensorSampler()
+    /// Main 2-second sampling timer; paused while displays are asleep.
+    private var sampleTimer: Timer?
+    /// Last accessibility label set on the status button, to skip unchanged AppKit updates.
+    private var lastAccessibilityLabel = ""
     /// Watches for clicks in other apps while the popover is open, to close it.
     private var clickMonitor: Any?
     /// When the popover last began to close.
@@ -53,9 +60,37 @@ final class Controller: NSObject, NSPopoverDelegate {
             button.action = #selector(togglePopover)
         }
 
-        schedule(after: intervalSeconds, repeats: true) { [weak self] in self?.refresh() }
-            // Let macOS fire us alongside other wakeups instead of on an exact beat.
-            .tolerance = intervalSeconds * 0.1
+        startSamplingTimer()
+        schedule(after: extraTickSeconds) { [weak self] in self?.refresh() }
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(
+            self, selector: #selector(screensDidSleep),
+            name: NSWorkspace.screensDidSleepNotification, object: nil
+        )
+        workspace.addObserver(
+            self, selector: #selector(screensDidWake),
+            name: NSWorkspace.screensDidWakeNotification, object: nil
+        )
+    }
+
+    private func startSamplingTimer() {
+        guard sampleTimer == nil else { return }
+        let timer = schedule(after: intervalSeconds, repeats: true) { [weak self] in self?.refresh() }
+        // Let macOS fire us alongside other wakeups instead of on an exact beat.
+        timer.tolerance = popover.isShown ? openTolerance : closedTolerance
+        sampleTimer = timer
+    }
+
+    @objc private func screensDidSleep() {
+        sampleTimer?.invalidate()
+        sampleTimer = nil
+    }
+
+    @objc private func screensDidWake() {
+        // Re-baseline CPU ticks so the first post-wake sample doesn't average across sleep.
+        _ = cpu.sample()
+        startSamplingTimer()
         schedule(after: extraTickSeconds) { [weak self] in self?.refresh() }
     }
 
@@ -69,12 +104,12 @@ final class Controller: NSObject, NSPopoverDelegate {
         // A close that finishes animating after a quick reopen mustn't strip the new monitor.
         guard !popover.isShown else { return }
         removeClickMonitor()
-        // Temperature and frequency would be stale on the next opening, so drop them and
-        // any sample still waiting; uptime and the processes are refreshed on open.
+        sampleTimer?.tolerance = closedTolerance
+        // Temperature, frequency, process rows (and their app icons) and any sample still waiting
+        // are dropped so nothing expensive stays resident while closed.
         _ = sensors.finish()
         processes.discard()
-        view.clearReadings()
-        view.stopQuitTimer()
+        view.clearPopoverState()
         statusItem.button?.highlight(false)
     }
 
@@ -95,15 +130,10 @@ final class Controller: NSObject, NSPopoverDelegate {
         guard let button = statusItem.button else { return }
         // Whatever the pointer or keys last pointed at belongs to the previous opening.
         view.resetInteraction()
-        // One blocking run so the list is current on open, and the baseline for the next. No
-        // overlapped run yet: it would start too close to this one to measure. The details
-        // refresh below waits for one instead, then later runs overlap the ticks.
-        processes.start()
-        if let top = processes.finish(topProcesses) {
-            view.setProcesses(top)
-        }
-        // Readings arrive from the next tick on; until then the view shows the last ones, so
-        // don't wait the full interval for it.
+        sampleTimer?.tolerance = openTolerance
+        // Run the first process and sensor samples off the main thread so the popover opens
+        // immediately without waiting ~75ms on `/bin/ps`.
+        sampleProcesses()
         sensors.start()
         for seconds in [extraTickSeconds, frequencyTickSeconds] {
             schedule(after: seconds) { [weak self] in self?.refreshDetails() }
@@ -151,41 +181,40 @@ final class Controller: NSObject, NSPopoverDelegate {
         ]
         let busy = sustained ? ", \(sustainedLabel)" : ""
         let pressureText = pressurePhrase(pressure).map { ", \($0)" } ?? ""
-        button.setAccessibilityLabel(
-            "CPU \(cpu) percent\(busy), memory \(wholePercent(used)) percent\(pressureText)")
+        let accessibilityLabel =
+            "CPU \(cpu) percent\(busy), memory \(wholePercent(used)) percent\(pressureText)"
+        if accessibilityLabel != lastAccessibilityLabel {
+            lastAccessibilityLabel = accessibilityLabel
+            button.setAccessibilityLabel(accessibilityLabel)
+        }
     }
 
     /// Processes and sensors are the expensive samples, so they only run while it's open.
     private func refreshDetails() {
         guard popover.isShown else {
-            // Nothing is read while closed; a run left over from the opening is reaped unread.
+            // Nothing is read while closed.
             processes.discard()
             return
         }
-        // Right after opening nothing is in flight: run one and wait (~75ms), so this refresh
-        // measures the window since the opening's run. Every regular tick reads the previous one.
-        if !processes.isRunning {
-            processes.start()
-        }
-        // Nothing new when the run was too close to the last to measure.
-        if let top = processes.finish(topProcesses) {
-            view.setProcesses(top)
-        }
-        processes.start()
+        sampleProcesses()
         if let readings = sensors.finish() {
             view.setReadings(readings)
         }
         sensors.start()
     }
 
-    /// A quit just finished, so the table is a row short. The run in flight started before the
-    /// process went and may still list it, so it's reaped and a fresh one is waited for.
-    private func refreshAfterQuit() {
-        if popover.isShown {
-            _ = processes.finish(topProcesses)
-            processes.start()
+    private func sampleProcesses() {
+        processes.sample(topProcesses) { [weak self] top in
+            guard let self, popover.isShown, let top else { return }
+            view.setProcesses(top)
         }
-        refreshDetails()
+    }
+
+    /// A quit just finished, so the table is a row short. Kick off a fresh background sample so
+    /// the table refills without waiting for the next tick.
+    private func refreshAfterQuit() {
+        guard popover.isShown else { return }
+        sampleProcesses()
     }
 
     // MARK: Click monitor

@@ -92,6 +92,8 @@ import AppKit
     private var quitTimer: Timer?
     /// The rows VoiceOver was last told about, so a layout change is posted only when they differ.
     private var toldRows: [pid_t] = []
+    /// Tracks whether ⌥ was held on the last flagsChanged event, to avoid redundant redraws.
+    private var optionHeld = false
 
     init(opaque: Bool) {
         paintsBackground = opaque
@@ -188,9 +190,15 @@ import AppKit
     /// popover's headline both turn orange on it.
     var cpuSustained: Bool { model.cpuSustained }
 
-    /// Forgets temperature and frequency, so reopening doesn't flash values from the last visit.
-    func clearReadings() {
-        model.readings = Readings()
+    /// Releases transient per-visit state (process rows and their app icons, sensor readings,
+    /// tooltips, VoiceOver elements, and pending quit polling) when the popover closes.
+    func clearPopoverState() {
+        stopQuitTimer()
+        model.clearTransient()
+        removeAllToolTips()
+        elements.removeAll()
+        toldRows.removeAll()
+        optionHeld = false
     }
 
     func setReadings(_ readings: Readings) {
@@ -267,23 +275,29 @@ import AppKit
     // mouse-up acts if the pointer is still on it.
     override func mouseDown(with event: NSEvent) {
         let at = hover(at: event)
-        model.press = model.hover.flatMap { $0 == at ? Press(target: $0, inside: true) : nil }
-        needsDisplay = true
+        let next = model.hover.flatMap { $0 == at ? Press(target: $0, inside: true) : nil }
+        if next != nil || model.press != nil {
+            model.press = next
+            needsDisplay = true
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        let at = hover(at: event)
-        if let target = model.press?.target {
-            model.press?.inside = target == at
+        guard let target = model.press?.target else { return }
+        let inside = target == hover(at: event)
+        if model.press?.inside != inside {
+            model.press?.inside = inside
+            needsDisplay = true
         }
-        needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
         let at = hover(at: event)
         let press = model.press
-        model.press = nil
-        needsDisplay = true
+        if press != nil {
+            model.press = nil
+            needsDisplay = true
+        }
         guard let target = press?.target, target == at, model.hover == at else { return }
         if target.onQuit && model.row(tab, target.row)?.canQuit == true {
             let force = event.modifierFlags.contains(.option)
@@ -295,6 +309,7 @@ import AppKit
             }
         } else {
             model.select(tab, target.pid)
+            needsDisplay = true
         }
     }
 
@@ -510,7 +525,12 @@ import AppKit
 
     // ⌥ switches "Quit" to "Force Quit" on an armed row.
     override func flagsChanged(with event: NSEvent) {
-        needsDisplay = true
+        let option = event.modifierFlags.contains(.option)
+        guard option != optionHeld else { return }
+        optionHeld = option
+        if model.armedRow(tab) != nil || model.confirm != nil {
+            needsDisplay = true
+        }
     }
 
     override func cancelOperation(_ sender: Any?) {

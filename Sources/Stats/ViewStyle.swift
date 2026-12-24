@@ -26,10 +26,15 @@ struct TextStyle {
         NSMutableAttributedString(string: text, attributes: attributes)
     }
 
+    /// Draws with the text's top-left at (x, y) without measuring its width.
+    func drawAt(_ text: String, x: CGFloat, y: CGFloat) {
+        (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
+    }
+
     /// Draws with the text's top-left at (x, y) and returns where the text ends.
     @discardableResult
     func draw(_ text: String, x: CGFloat, y: CGFloat) -> CGFloat {
-        (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
+        drawAt(text, x: x, y: y)
         return x + width(text)
     }
 
@@ -37,7 +42,7 @@ struct TextStyle {
     @discardableResult
     func drawRight(_ text: String, right: CGFloat, y: CGFloat) -> CGFloat {
         let x = right - width(text)
-        draw(text, x: x, y: y)
+        drawAt(text, x: x, y: y)
         return x
     }
 
@@ -56,16 +61,34 @@ struct TextStyle {
         func fits(_ head: Int, _ tail: Int) -> Bool {
             width(join(head, tail)) <= maxWidth
         }
-        // Start from an even split, move the tail's cut to where a word starts, then give the head
-        // all the room that frees.
-        let splits = stride(from: chars.count - 1, through: 1, by: -1).lazy.map { kept in
-            (head: kept - kept / 2, tail: kept / 2)
+        // Binary search for the largest even split that fits, then move the tail's cut to where a
+        // word starts and binary search to give the head all the room that frees.
+        var lo = 1, hi = chars.count - 1
+        var bestKept = 0
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if fits(mid - mid / 2, mid / 2) {
+                bestKept = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
         }
-        guard let even = splits.first(where: { fits($0.head, $0.tail) }) else { return "…" }
-        let tail = wordTail(chars, even.tail)
-        let head = stride(from: chars.count - tail - 1, through: even.head, by: -1)
-            .first { fits($0, tail) } ?? even.head
-        return join(head, tail)
+        guard bestKept > 0 else { return "…" }
+        let evenHead = bestKept - bestKept / 2
+        let tail = wordTail(chars, bestKept / 2)
+        var headLo = evenHead, headHi = chars.count - tail - 1
+        var bestHead = evenHead
+        while headLo <= headHi {
+            let mid = (headLo + headHi) / 2
+            if fits(mid, tail) {
+                bestHead = mid
+                headLo = mid + 1
+            } else {
+                headHi = mid - 1
+            }
+        }
+        return join(bestHead, tail)
     }
 }
 
@@ -78,8 +101,12 @@ func wordTail(_ chars: [Character], _ tail: Int) -> Int {
 }
 
 extension StatsView {
-    /// Every text style the popover draws with.
-    struct Styles {
+    /// Every text style the popover draws with. All colours are dynamic, so one shared instance
+    /// adapts live to light/dark appearance without rebuilding fonts and attribute dicts on every
+    /// redraw.
+    @MainActor struct Styles {
+        static let shared = Styles()
+
         let label: TextStyle
         let big: TextStyle
         /// The headline when the CPU is sustained or memory pressure is up.
@@ -97,6 +124,9 @@ extension StatsView {
         let hint: TextStyle
         /// "Quit" and "Force Quit" on an armed row.
         let armed: TextStyle
+        /// Pre-measured widest value column widths, so names don't shift as figures change.
+        let cpuFigureWidth: CGFloat
+        let memoryFigureWidth: CGFloat
 
         /// Extra space after each character of the uppercase table headers.
         static let labelTracking: CGFloat = 0.5
@@ -123,11 +153,15 @@ extension StatsView {
             hintKey = TextStyle(font: smallBold, color: small)
             hint = TextStyle(font: .systemFont(ofSize: 10, weight: .regular), color: small)
             armed = TextStyle(font: .systemFont(ofSize: 12, weight: .semibold), color: critical)
+            cpuFigureWidth = bodyMono.width("100.0%")
+            memoryFigureWidth = bodyMono.width("888.8 MB")
         }
     }
 
     /// The CPU tab's colours, shared by the graph, core bars and legend.
     struct Palette {
+        static let shared = Palette()
+
         let system = NSColor.systemRed
         let user = NSColor.systemBlue
         let efficiency = NSColor.systemTeal

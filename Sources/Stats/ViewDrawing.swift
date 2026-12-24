@@ -63,8 +63,8 @@ extension StatsView {
         let tab: Tab
         let efficiencyCores: Int
         let items: Items
-        let style = Styles()
-        let palette = Palette()
+        let style = Styles.shared
+        let palette = Palette.shared
 
         func draw() {
             guard let sample = model.latest else {
@@ -156,7 +156,7 @@ extension StatsView {
             y += Layout.loadGap
             let (one, five, fifteen) = cpu.loadAverage
             // Short, so three pairs fit at any value; VoiceOver gets the full name.
-            style.secondary.draw("Load", x: Layout.pad, y: y)
+            style.secondary.drawAt("Load", x: Layout.pad, y: y)
             // Each value ends at a legend column's end, with its caption just before it: 1m under
             // the System value, 5m under User's and 15m at the margin. Digits are monospaced, so
             // the pairs only move when a value gains or loses a digit.
@@ -292,7 +292,7 @@ extension StatsView {
                 width: size.width,
                 height: size.height
             )
-            style.secondary.draw(text, x: frame.minX, y: frame.minY)
+            style.secondary.drawAt(text, x: frame.minX, y: frame.minY)
             items.add(key, .text, frame) { label }
         }
 
@@ -301,17 +301,12 @@ extension StatsView {
             // The Temperature setting, not the measurement system: the two can differ.
             let metric = UnitTemperature(forLocale: .current) != .fahrenheit
             let value = decimals(metric ? celsius : celsius * 9 / 5 + 32, 0)
-            let thermometer = symbol(
-                "thermometer.medium",
-                .init(hierarchicalColor: .secondaryLabelColor),
-                font: (Styles.chipSize, .regular)
-            )
             return Chip(
                 key: "temperature",
                 text: "\(value) °\(metric ? "C" : "F")",
                 label: "CPU temperature \(value) degrees",
                 style: style.chip,
-                lead: thermometer.map(Lead.symbol)
+                lead: Symbols.thermometer.map(Lead.symbol)
             )
         }
 
@@ -324,7 +319,7 @@ extension StatsView {
                 let frame = NSRect(x: x, y: y, width: width, height: 18)
                 fill(frame, .quaternaryLabelColor, radius: 9)
                 chip.lead?.draw(x: x + 7, y: y)
-                chip.style.draw(chip.text, x: x + 7 + leadWidth, y: y + 2)
+                chip.style.drawAt(chip.text, x: x + 7 + leadWidth, y: y + 2)
                 items.add(chip.key, .text, frame) { chip.label ?? chip.text }
                 x += width + 6
             }
@@ -378,7 +373,7 @@ extension StatsView {
 
         /// History as stacked areas, newest sample on the right, `colors[0]` at the bottom. Each
         /// sample's layers are shares of the same whole, so the scale is fixed from 0 to 100%.
-        private func graph(_ history: [[Double]], _ colors: [NSColor], _ frame: NSRect) {
+        private func graph<S: StackedSample>(_ history: History<S>, _ colors: [NSColor], _ frame: NSRect) {
             let bottom = frame.minY + frame.height
             fill(frame, .well, radius: Layout.radius)
             guard history.count >= 2 else { return }
@@ -389,27 +384,19 @@ extension StatsView {
                 // One point shorter, so a 100% sample's 1pt top line stays inside the well.
                 NSPoint(x: firstX + step * CGFloat(i), y: bottom - share * (frame.height - 1))
             }
-            // Where each layer ends in each sample, stacked on the ones below.
-            let tops = history.map { layers in
-                var sum = 0.0
-                return layers.map { share in
-                    sum = min(max(sum + share, 0), 1)
-                    return sum
-                }
-            }
 
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: frame, xRadius: Layout.radius, yRadius: Layout.radius).addClip()
             for (layer, color) in colors.enumerated() {
                 let edge = NSBezierPath()
-                edge.move(to: point(0, tops[0][layer]))
-                for i in tops.indices.dropFirst() {
-                    edge.line(to: point(i, tops[i][layer]))
+                edge.move(to: point(0, history[0].stackedTop(layer)))
+                for i in 1..<history.count {
+                    edge.line(to: point(i, history[i].stackedTop(layer)))
                 }
                 let area = NSBezierPath()
                 area.append(edge)
-                for i in tops.indices.reversed() {
-                    area.line(to: point(i, layer == 0 ? 0 : tops[i][layer - 1]))
+                for i in (0..<history.count).reversed() {
+                    area.line(to: point(i, layer == 0 ? 0 : history[i].stackedTop(layer - 1)))
                 }
                 area.close()
                 band(area, edge: edge, color)
@@ -419,10 +406,12 @@ extension StatsView {
 
         /// "CPU history, last 2 minutes: system and user, now 43%, peak 71%". Each sample's layers
         /// add up to its share of the whole.
-        private func graphSummary(_ name: String, _ layers: String, _ history: [[Double]]) -> String {
-            func total(_ sample: [Double]) -> Double { min(sample.reduce(0, +), 1) }
-            let now = history.last.map(total) ?? 0
-            let peak = history.map(total).reduce(0, max)
+        private func graphSummary<S: StackedSample>(_ name: String, _ layers: String, _ history: History<S>) -> String {
+            let now = history.last.map { min($0.total, 1) } ?? 0
+            var peak = 0.0
+            for i in history.indices {
+                peak = max(peak, min(history[i].total, 1))
+            }
             return "\(name) history, last 2 minutes: \(layers), now \(percent(now)), peak \(percent(peak))"
         }
 
@@ -430,7 +419,7 @@ extension StatsView {
 
         private func processTable() {
             let headerY = Layout.rowsTop - Layout.tableHeader
-            style.label.draw("PROCESS", x: Layout.pad, y: headerY)
+            style.label.drawAt("PROCESS", x: Layout.pad, y: headerY)
             style.label.drawRight(tab == .cpu ? "CPU" : "MEMORY", right: Layout.width - Layout.pad, y: headerY)
 
             let rows = model.rows(tab)
@@ -467,8 +456,7 @@ extension StatsView {
                 }
                 // A ✕ only where there's something to quit; the rest keep their icon.
                 if highlighted && state.canQuit {
-                    let cross = state.armed ? armedCross() : .init(hierarchicalColor: .secondaryLabelColor)
-                    if let image = symbol("xmark.circle.fill", cross) {
+                    if let image = state.armed ? Symbols.xmarkArmed : Symbols.xmarkIdle {
                         drawImage(image, in: slot, fraction: state.armed && state.pressed ? 0.6 : 1)
                     }
                 } else {
@@ -478,15 +466,14 @@ extension StatsView {
                     let fraction: CGFloat = state.dimmed || (!process.quittable && row.icon != nil) ? 0.4 : 1
                     if let icon = row.icon {
                         drawImage(icon, in: slot, fraction: fraction)
-                    } else if let icon = symbol(process.quittable ? "terminal" : "lock",
-                                                .init(hierarchicalColor: .secondaryLabelColor)) {
+                    } else if let icon = process.quittable ? Symbols.terminal : Symbols.lock {
                         drawImage(icon, in: NSRect(x: Layout.pad + 2, y: y + 4, width: 12, height: 12), fraction: fraction)
                     }
                 }
 
                 let text = rowText(row, state)
                 text.valueStyle.drawRight(text.value, right: Layout.width - Layout.pad, y: y + 2)
-                text.nameStyle.draw(text.name, x: Layout.nameX, y: y + 2)
+                text.nameStyle.drawAt(text.name, x: Layout.nameX, y: y + 2)
             }
         }
 
@@ -517,7 +504,7 @@ extension StatsView {
                 }
 
             // Every row keeps room for a figure, so names don't shift as figures change.
-            let figureWidth = style.bodyMono.width(tab == .cpu ? "100.0%" : "888.8 MB")
+            let figureWidth = tab == .cpu ? style.cpuFigureWidth : style.memoryFigureWidth
             let right = Layout.width - Layout.pad
             let nameEnd = min(right - valueStyle.width(value), right - figureWidth) - 8
             let nameStyle = state.dimmed ? style.secondary : style.body
@@ -533,7 +520,7 @@ extension StatsView {
         let color: NSColor?
 
         /// How wide legendItem draws it when the value follows the label.
-        func width(_ style: Styles) -> CGFloat {
+        @MainActor func width(_ style: Styles) -> CGFloat {
             13 + style.secondary.width(label) + 5 + style.bodyMono.width(value)
         }
     }
@@ -597,6 +584,19 @@ extension StatsView {
     edge.stroke()
 }
 
+/// Cached SF Symbols used across redraws. All carry semantic colours that resolve at draw time.
+@MainActor private enum Symbols {
+    static let thermometer = symbol(
+        "thermometer.medium",
+        .init(hierarchicalColor: .secondaryLabelColor),
+        font: (StatsView.Styles.chipSize, .regular)
+    )
+    static let terminal = symbol("terminal", .init(hierarchicalColor: .secondaryLabelColor))
+    static let lock = symbol("lock", .init(hierarchicalColor: .secondaryLabelColor))
+    static let xmarkIdle = symbol("xmark.circle.fill", .init(hierarchicalColor: .secondaryLabelColor))
+    static let xmarkArmed = symbol("xmark.circle.fill", .init(paletteColors: [.white, .systemRed]))
+}
+
 /// An SF Symbol, at a font's point size and weight if given: the ✕ over a hovered or selected
 /// row's icon, the stand-in for processes that aren't apps, and the thermometer.
 private func symbol(
@@ -607,11 +607,6 @@ private func symbol(
     let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
     guard let font else { return image?.withSymbolConfiguration(config) }
     return image?.withSymbolConfiguration(config.applying(.init(pointSize: font.size, weight: font.weight)))
-}
-
-/// The armed ✕: a solid red disc with a white cross.
-private func armedCross() -> NSImage.SymbolConfiguration {
-    .init(paletteColors: [.white, .systemRed])
 }
 
 /// Draws `image` as large as fits in `slot` without distorting it, centred.
