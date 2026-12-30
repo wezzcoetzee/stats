@@ -19,7 +19,7 @@ A tiny macOS menu bar monitor. The menu bar shows CPU and memory in two small st
 - **Keyboard and VoiceOver** throughout, in light, dark and Increase Contrast
 - **17 MB and 0.4% of one core.** Anything expensive only runs while the popover is open
 
-Plain AppKit: no SwiftUI, no web view, no dependencies. [How it works](docs/how-it-works.md) covers the details, the cost next to exelban's Stats, and where the numbers come from.
+Plain AppKit: no SwiftUI, no web view, no dependencies. [How it works](docs/how-it-works.md) covers the details, the cost next to exelban's Stats, and where the numbers come from. [Architecture](ARCHITECTURE.md) shows how the parts fit together.
 
 ## Install
 
