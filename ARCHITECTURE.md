@@ -79,8 +79,9 @@ Sensor readings are one request behind: `finish` collects what the last `start` 
 | Sensor objects stay on the sensor thread, and `ProcessSampler` inside `AsyncProcessSampler` stays on its queue | Data races that the compiler can't catch, since the hand-offs are `@unchecked Sendable` |
 | `discard` must invalidate results still in flight | Rows from the last visit appear after closing or reopening |
 | A sensor that can't be set up reads nil, and the popover leaves it out | Macs without that sensor can't use the app properly |
-| A regular app that refuses to quit is never signalled instead | The signal kills it without its save prompt |
+| An app that refuses to quit is never signalled instead, unless it is background-only | The signal kills it without its save prompt |
 | Only the user's own processes can be quit, never `loginwindow` or `launchd` | Quitting those two ends the session |
+| Every quit goes through `StatsView.quitProcess`, which checks who may be quit; `Processes.quit` doesn't | A new caller of `Processes.quit` skips that check |
 | Rows don't reorder under the pointer, and a click checks the pid it went down on | A click quits a process that moved into that spot |
 | Run `ps` with `LC_ALL=C`, and keep the command name as the last column | Comma decimals or names with spaces break parsing |
 | Round CPU percentages once, in `CpuUsage.percents()` | System plus user stops matching the total shown |
@@ -98,4 +99,4 @@ Sensor readings are one request behind: `finish` collects what the last `start` 
 
 ## Build and release
 
-Pull requests run the tests and `v*` tags publish a DMG and zip, both through shared workflows in `wezzcoetzee/.github` ([ci.yml](.github/workflows/ci.yml), [release.yml](.github/workflows/release.yml)). Commands are in the [README](README.md#build).
+Pull requests run the tests, except ones that only change docs, and `v*` tags publish a DMG and zip, both through shared workflows in `wezzcoetzee/.github` ([ci.yml](.github/workflows/ci.yml), [release.yml](.github/workflows/release.yml)). Commands are in the [README](README.md#build).

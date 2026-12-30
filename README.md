@@ -50,4 +50,4 @@ Build through `bundle.sh` rather than `swift run`: it stamps the real SDK versio
 
 ## Release
 
-`./scripts/release.sh 0.2.0` builds `dist/Stats-0.2.0.dmg` and `.zip`. Pushing a `v*` tag runs it in CI and attaches both to a GitHub release. CI runs `swift test` on every pull request.
+`./scripts/release.sh 0.2.0` builds `dist/Stats-0.2.0.dmg` and `.zip`. Pushing a `v*` tag runs it in CI and attaches both to a GitHub release. CI runs `swift test` on pull requests, except ones that only change docs.
