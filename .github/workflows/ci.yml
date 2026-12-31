@@ -5,4 +5,4 @@ on:
 
 jobs:
   macos:
-    uses: wezzcoetzee/.github/.github/workflows/macos-ci.yml@main
+    uses: wezzcoetzee/.github/.github/workflows/macos-ci.yml@feat/pr-title-check
